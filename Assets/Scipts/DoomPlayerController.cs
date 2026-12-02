@@ -1,5 +1,7 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+
 
 [RequireComponent(typeof(CharacterController))]
 public class DoomPlayerController : MonoBehaviour
@@ -25,6 +27,8 @@ public class DoomPlayerController : MonoBehaviour
     private float verticalVelocity;
     private float pitch;
 
+    public float Pitch => pitch;
+
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
@@ -47,7 +51,7 @@ public class DoomPlayerController : MonoBehaviour
         // --- Cursor ---
         if (kb.escapeKey.wasPressedThisFrame) SetCursorLocked(false);
         else if (canMove && mouse != null && mouse.leftButton.wasPressedThisFrame &&
-                 Cursor.lockState != CursorLockMode.Locked) SetCursorLocked(true);
+                 Cursor.lockState != CursorLockMode.Locked && !IsPointerOverUI()) SetCursorLocked(true);
 
         // --- Input ---
         float forward = 0f, strafe = 0f, turn = 0f;
@@ -87,6 +91,10 @@ public class DoomPlayerController : MonoBehaviour
 
         controller.Move(move * dt);
     }
+
+    // So clicking a UI slider/button (e.g. in a settings menu) doesn't re-lock the mouse.
+    private static bool IsPointerOverUI() =>
+        EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
 
     public void SetCursorLocked(bool locked)
     {
