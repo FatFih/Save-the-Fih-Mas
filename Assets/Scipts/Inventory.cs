@@ -1,32 +1,31 @@
 using System;
-using System.Collections.Generic;
-using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class Inventory : MonoBehaviour
 {
-    [SerializeField] private int maxSlots = 6;
+    public const int SlotCount = 4;
+
     [SerializeField] private float dropDistance = 1.2f;
 
     [Header("UI (optional)")]
-    [SerializeField] private TMP_Text inventoryText;
     [SerializeField] private TMP_Text messageText;
     [SerializeField] private float messageDuration = 2f;
 
-    private readonly List<ItemPickup> items = new List<ItemPickup>();
+    private readonly ItemPickup[] slots = new ItemPickup[SlotCount];
     private float messageTimer;
 
     public int SelectedIndex { get; private set; }
-    public ItemPickup SelectedItem => SelectedIndex < items.Count ? items[SelectedIndex] : null;
-    public IReadOnlyList<ItemPickup> Items => items;
+    public ItemPickup SelectedItem => slots[SelectedIndex];
     public event Action Changed;
+
+    public ItemPickup GetSlot(int index) => index >= 0 && index < SlotCount ? slots[index] : null;
 
     private void Start()
     {
         if (messageText != null) messageText.text = "";
-        RefreshUI();
+        Changed?.Invoke();
     }
 
     private void Update()
@@ -34,19 +33,17 @@ public class Inventory : MonoBehaviour
         Keyboard kb = Keyboard.current;
         if (kb != null)
         {
-            // Number keys select slots.
-            for (int i = 0; i < Mathf.Min(maxSlots, 9); i++)
+            for (int i = 0; i < SlotCount; i++)
                 if (kb[Key.Digit1 + i].wasPressedThisFrame) Select(i);
 
             if (kb.qKey.wasPressedThisFrame) DropSelected();
         }
 
-        // Scroll wheel cycles slots.
-        if (Mouse.current != null && items.Count > 0)
+        if (Mouse.current != null)
         {
             float scroll = Mouse.current.scroll.ReadValue().y;
-            if (scroll > 0f) Select((SelectedIndex - 1 + items.Count) % items.Count);
-            else if (scroll < 0f) Select((SelectedIndex + 1) % items.Count);
+            if (scroll < 0f) Select((SelectedIndex + 1) % SlotCount);
+            else if (scroll > 0f) Select((SelectedIndex - 1 + SlotCount) % SlotCount);
         }
 
         if (messageTimer > 0f)
@@ -56,44 +53,40 @@ public class Inventory : MonoBehaviour
         }
     }
 
-    // ---- Public API -----------------------------------------------------------
-
     public bool TryAdd(ItemPickup item)
     {
-        if (items.Count >= maxSlots)
+        int index = slots[SelectedIndex] == null ? SelectedIndex : Array.IndexOf(slots, null);
+        if (index < 0)
         {
             ShowMessage("Inventory full!");
             return false;
         }
 
-        items.Add(item);
+        slots[index] = item;
         item.gameObject.SetActive(false);
         ShowMessage($"Picked up {item.ItemName}");
-        RefreshUI();
+        Changed?.Invoke();
         return true;
     }
 
-
-    public bool Has(string itemName) => items.Exists(i => i.ItemName == itemName);
+    public bool Has(string itemName) => FindIndex(itemName) >= 0;
 
     public bool Remove(string itemName)
     {
-        int index = items.FindIndex(i => i.ItemName == itemName);
+        int index = FindIndex(itemName);
         if (index < 0) return false;
 
-        ItemPickup item = items[index];
-        items.RemoveAt(index);
-        Destroy(item.gameObject);
-        ClampSelection();
-        RefreshUI();
+        Destroy(slots[index].gameObject);
+        slots[index] = null;
+        Changed?.Invoke();
         return true;
     }
 
     public void Select(int index)
     {
-        if (index < 0 || index >= maxSlots) return;
+        if (index < 0 || index >= SlotCount || index == SelectedIndex) return;
         SelectedIndex = index;
-        RefreshUI();
+        Changed?.Invoke();
     }
 
     public void DropSelected()
@@ -101,10 +94,8 @@ public class Inventory : MonoBehaviour
         ItemPickup item = SelectedItem;
         if (item == null) return;
 
-        items.RemoveAt(SelectedIndex);
-        ClampSelection();
+        slots[SelectedIndex] = null;
 
-        // Place it in front of the player, but not inside a wall...
         Vector3 origin = transform.position + Vector3.up;
         Vector3 dir = transform.forward;
         float dist = dropDistance;
@@ -112,16 +103,14 @@ public class Inventory : MonoBehaviour
             dist = Mathf.Max(0f, wallHit.distance - 0.3f);
         Vector3 pos = origin + dir * dist;
 
-        // ...and on the floor.
         if (Physics.Raycast(pos, Vector3.down, out RaycastHit groundHit, 5f, ~0, QueryTriggerInteraction.Ignore))
             pos = groundHit.point + Vector3.up * item.DropHeight;
 
         item.transform.position = pos;
         item.gameObject.SetActive(true);
-        item.OnDropped();
 
         ShowMessage($"Dropped {item.ItemName}");
-        RefreshUI();
+        Changed?.Invoke();
     }
 
     public void ShowMessage(string message)
@@ -131,24 +120,10 @@ public class Inventory : MonoBehaviour
         messageTimer = messageDuration;
     }
 
-    // ---- Internals --------------------------------------------------------------
-
-    private void ClampSelection()
+    private int FindIndex(string itemName)
     {
-        SelectedIndex = Mathf.Clamp(SelectedIndex, 0, Mathf.Max(0, items.Count - 1));
-    }
-
-    private void RefreshUI()
-    {
-        Changed?.Invoke();
-        if (inventoryText == null) return;
-
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < maxSlots; i++)
-        {
-            string name = i < items.Count ? items[i].ItemName : "-";
-            sb.AppendLine(i == SelectedIndex ? $"> {i + 1}: {name}" : $"  {i + 1}: {name}");
-        }
-        inventoryText.text = sb.ToString();
+        for (int i = 0; i < SlotCount; i++)
+            if (slots[i] != null && slots[i].ItemName == itemName) return i;
+        return -1;
     }
 }
