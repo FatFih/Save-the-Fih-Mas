@@ -28,6 +28,15 @@ public class RealisticGraphics : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float filmGrain = 0.15f;
     [SerializeField, Range(0f, 1f)] private float chromaticAberration = 0.05f;
 
+    [Header("Depth of Field (Auto Focus)")]
+    [SerializeField] private bool useDepthOfField = true;
+    [SerializeField, Range(10f, 100f)] private float focalLength = 35f;
+    [SerializeField, Range(1f, 32f)] private float aperture = 8f;
+    [SerializeField, Range(0.5f, 20f)] private float focusSpeed = 4f;
+    [SerializeField] private float minFocusDistance = 0.3f;
+    [SerializeField] private float maxFocusDistance = 20f;
+    [SerializeField] private LayerMask focusMask = ~0;
+
     [Header("Fog")]
     [SerializeField] private bool useFog = true;
     [SerializeField] private Color fogColor = new Color(0.12f, 0.12f, 0.13f);
@@ -47,6 +56,8 @@ public class RealisticGraphics : MonoBehaviour
     private Vignette vignetteFx;
     private FilmGrain grain;
     private ChromaticAberration chroma;
+    private DepthOfField dof;
+    private float currentFocus = 5f;
 
     private bool savedFog;
     private Color savedFogColor;
@@ -91,6 +102,20 @@ public class RealisticGraphics : MonoBehaviour
         if (Application.isPlaying && profile != null) Apply();
     }
 
+    private void Update()
+    {
+        if (!realisticOn || !useDepthOfField || dof == null || targetCamera == null) return;
+
+        Transform cam = targetCamera.transform;
+        float target = maxFocusDistance;
+        if (Physics.Raycast(cam.position, cam.forward, out RaycastHit hit, maxFocusDistance, focusMask, QueryTriggerInteraction.Ignore))
+            target = Mathf.Max(minFocusDistance, hit.distance);
+
+        float t = 1f - Mathf.Exp(-focusSpeed * Time.unscaledDeltaTime);
+        currentFocus = Mathf.Lerp(currentFocus, target, t);
+        dof.focusDistance.Override(currentFocus);
+    }
+
     public void SetRealistic(bool on)
     {
         realisticOn = on;
@@ -121,6 +146,7 @@ public class RealisticGraphics : MonoBehaviour
         vignetteFx = profile.Add<Vignette>(true);
         grain = profile.Add<FilmGrain>(true);
         chroma = profile.Add<ChromaticAberration>(true);
+        dof = profile.Add<DepthOfField>(true);
     }
 
     private void Apply()
@@ -149,6 +175,12 @@ public class RealisticGraphics : MonoBehaviour
 
         chroma.intensity.Override(chromaticAberration);
         chroma.active = chromaticAberration > 0f;
+
+        dof.mode.Override(DepthOfFieldMode.Bokeh);
+        dof.focalLength.Override(focalLength);
+        dof.aperture.Override(aperture);
+        dof.focusDistance.Override(currentFocus);
+        dof.active = useDepthOfField;
 
         if (realisticOn && useFog)
         {
