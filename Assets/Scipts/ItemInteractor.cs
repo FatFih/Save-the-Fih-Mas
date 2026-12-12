@@ -29,7 +29,7 @@ public class ItemInteractor : MonoBehaviour
 
     private void Update()
     {
-        Target = PauseMenu.IsPaused ? null : FindTarget();
+        Target = PauseMenu.IsPaused || DialogueUI.IsOpen ? null : FindTarget();
 
         if (Target != null && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
         {
