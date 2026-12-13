@@ -12,7 +12,17 @@ public class NPCDialogue : MonoBehaviour, IInteractable
     [SerializeField] private UnityEvent onDialogueStarted;
     [SerializeField] private UnityEvent onDialogueFinished;
 
+    [Header("Wants An Item (optional)")]
+    [SerializeField] private string requiredItem = "";
+    [SerializeField] private bool takeItem = true;
+    [SerializeField, TextArea(3, 10)] private string[] linesWithoutItem = { "Come back when you have what I need." };
+    [SerializeField, TextArea(3, 10)] private string[] linesWhenGiven = { "Thank you! Here, take this." };
+    [SerializeField] private UnityEvent onItemGiven;
+
     public bool HasTalked { get; private set; }
+    public bool ItemGiven { get; private set; }
+
+    private bool WantsItem => !string.IsNullOrEmpty(requiredItem) && !ItemGiven;
 
     public string GetPrompt(Inventory inventory)
     {
@@ -23,7 +33,6 @@ public class NPCDialogue : MonoBehaviour, IInteractable
     public void Interact(Inventory inventory)
     {
         if (onlyOnce && HasTalked) return;
-        if (lines == null || lines.Length == 0) return;
 
         if (DialogueUI.Instance == null)
         {
@@ -31,13 +40,45 @@ public class NPCDialogue : MonoBehaviour, IInteractable
             return;
         }
 
+        if (WantsItem)
+        {
+            if (inventory != null && inventory.Has(requiredItem))
+            {
+                if (takeItem) inventory.Remove(requiredItem);
+                ItemGiven = true;
+                Play(linesWhenGiven, GaveItem);
+            }
+            else
+            {
+                Play(linesWithoutItem, null);
+            }
+            return;
+        }
+
+        Play(lines, Finished);
+    }
+
+    private void Play(string[] dialogue, System.Action finished)
+    {
+        if (dialogue == null || dialogue.Length == 0)
+        {
+            finished?.Invoke();
+            return;
+        }
+
         onDialogueStarted?.Invoke();
-        DialogueUI.Instance.Show(characterName, lines, charactersPerSecond, voiceBlip, Finished);
+        DialogueUI.Instance.Show(characterName, dialogue, charactersPerSecond, voiceBlip, finished);
     }
 
     private void Finished()
     {
         HasTalked = true;
         onDialogueFinished?.Invoke();
+    }
+
+    private void GaveItem()
+    {
+        HasTalked = true;
+        onItemGiven?.Invoke();
     }
 }
