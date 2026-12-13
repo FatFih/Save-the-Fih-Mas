@@ -72,8 +72,9 @@ public class NPCDialogue : MonoBehaviour, IInteractable
 
     private void Finished()
     {
+        bool first = !HasTalked;
         HasTalked = true;
-        onDialogueFinished?.Invoke();
+        if (first) onDialogueFinished?.Invoke();
     }
 
     private void GaveItem()
